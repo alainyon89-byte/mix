@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Live Results Search</title>
+<meta name="description" content="Search Pro Timing live race results by class, rider name or race number.">
+<meta name="theme-color" content="#0e1116">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{
+  --bg:#0e1116; --panel:#171b22; --panel-2:#1e232c; --line:#2a313c;
+  --ink:#f2f4f7; --muted:#9aa4b2; --accent:#ffd21f; --accent-ink:#14110a;
+  --good:#35c275; --warn:#f0a63a; --plate:#f2f4f7; --plate-ink:#0e1116;
+  --best:#c084fc;
+  --radius:12px;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#f4f5f7; --panel:#ffffff; --panel-2:#eef0f3; --line:#d9dde3;
+    --ink:#12161c; --muted:#5a6472; --accent:#12161c; --accent-ink:#ffd21f;
+    --good:#177a45; --warn:#9a5b00; --plate:#12161c; --plate-ink:#ffffff;
+    --best:#7c3aed;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font);
+  padding-bottom:env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+a{color:inherit}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* header */
+.top{padding-top:20px;padding-bottom:12px}
+.eyebrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted);
+  letter-spacing:.04em;text-transform:uppercase;font-weight:600}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;
+  border:1px solid var(--line);background:var(--panel);letter-spacing:.02em}
+.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.badge.live{color:var(--good);border-color:currentColor}
+.badge.live::before{background:var(--good);animation:pulse 1.6s infinite}
+.badge.latest::before{background:var(--good)}
+.badge.saved{color:var(--warn)}
+.badge.saved::before{background:var(--warn)}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion: reduce){.badge.live::before{animation:none}}
+h1{margin:10px 0 4px;font-size:clamp(24px,5vw,36px);line-height:1.12;letter-spacing:-.01em;text-wrap:balance}
+.meta{margin:0;color:var(--muted);font-size:14px}
+.meta b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.links{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;
+  border:1px solid var(--line);background:var(--panel);text-decoration:none;font-weight:600;font-size:15px;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:hover{filter:brightness(1.08)}
+.btn svg{width:16px;height:16px;flex:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-color-scheme: light){:focus-visible{outline-color:#2563eb}}
+
+/* controls */
+.controls{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0 8px;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:10px}
+.search{position:relative;flex:1;min-width:0}
+.search svg{position:absolute;left:14px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.search input{width:100%;height:48px;padding:0 44px 0 42px;border-radius:var(--radius);
+  border:1px solid var(--line);background:var(--panel);font-size:16px}
+.search input::placeholder{color:var(--muted)}
+.clear{position:absolute;right:4px;top:4px;width:40px;height:40px;border:0;background:none;border-radius:10px;
+  color:var(--muted);cursor:pointer;font-size:20px;line-height:1}
+.clear[hidden]{display:none}
+select{height:48px;padding:0 12px;border-radius:var(--radius);border:1px solid var(--line);background:var(--panel);max-width:46%}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 16px 4px;margin:0 -16px;scrollbar-width:thin}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);cursor:pointer;font-size:14px;font-weight:600;white-space:nowrap}
+.chip span{color:var(--muted);font-weight:500;margin-left:6px;font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.chip[aria-pressed="true"] span{color:inherit;opacity:.75}
+@media (min-width:760px){.chips{flex-wrap:wrap;overflow:visible}}
+
+/* results */
+.summary{display:flex;justify-content:space-between;gap:12px;align-items:baseline;
+  margin:14px 0 8px;font-size:14px;color:var(--muted)}
+.summary strong{color:var(--ink)}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.head{display:grid;width:100%;text-align:left;border:0;background:none;cursor:pointer;padding:10px 12px;
+  grid-template-columns:44px 52px minmax(0,1fr) auto;gap:10px;align-items:center}
+.pos{font:700 22px/1 var(--mono);font-variant-numeric:tabular-nums;text-align:center}
+.pos small{display:block;margin-top:4px;font:600 10px/1 var(--font);color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.plate{justify-self:center;min-width:46px;padding:5px 6px;border-radius:6px;background:var(--plate);color:var(--plate-ink);
+  font:700 15px/1 var(--mono);text-align:center;font-variant-numeric:tabular-nums}
+.who{min-width:0}
+.name{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub .cls{color:var(--ink);font-weight:600}
+.nums{text-align:right;font:600 14px/1.3 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.nums small{display:block;font:500 12px/1.3 var(--font);color:var(--muted)}
+.wide{display:none}
+@media (min-width:760px){
+  .head{grid-template-columns:56px 60px minmax(0,1.6fr) minmax(0,1fr) 110px 70px 130px;padding:10px 16px}
+  .wide{display:block;font:500 14px/1.3 var(--mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .wide.txt{font-family:var(--font);text-align:left;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+  .nums small{display:none}
+  .colhead{display:grid;grid-template-columns:56px 60px minmax(0,1.6fr) minmax(0,1fr) 110px 70px 130px;gap:10px;
+    padding:0 17px 6px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .colhead div:nth-child(n+5){text-align:right}
+  .colhead div:nth-child(-n+2){text-align:center}
+}
+@media (max-width:759px){.colhead{display:none}
+  .head{grid-template-columns:46px 48px minmax(0,1fr) auto;gap:8px}
+  .pos small{font-size:9px}
+  .name,.sub{white-space:normal;overflow-wrap:anywhere}
+  .nums{font-size:13px}
+  select{max-width:40%}}
+.best{color:var(--best)}
+.detail{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px 16px;
+  margin:0;padding:12px 16px 14px;border-top:1px solid var(--line);background:var(--panel-2)}
+.detail div{min-width:0}
+.detail dt{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.detail dd{margin:2px 0 0;font:600 14px/1.3 var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.empty{padding:36px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--radius)}
+.empty button{margin-top:12px}
+.note{margin:18px 0 0;padding:12px 14px;border-radius:var(--radius);border:1px solid var(--line);background:var(--panel);
+  font-size:14px;color:var(--muted)}
+.note[hidden]{display:none}
+footer{margin:28px 0 36px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <div class="eyebrow">
+    <span>Pro Timing results</span>
+    <span id="badge" class="badge" role="status">Loading</span>
+    <span id="flag"></span>
+  </div>
+  <h1 id="title">Live Results Search</h1>
+  <p class="meta" id="meta">&nbsp;</p>
+  <div class="links">
+    <a class="btn primary" id="liveLink" href="https://protiming.co.za/live/live.html" target="_blank" rel="noopener">
+      Official live timing
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h7v7M13 3 4 12"/></svg>
+    </a>
+    <a class="btn" href="https://protiming.co.za/" target="_blank" rel="noopener">protiming.co.za</a>
+    <button class="btn" id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="wrap">
+    <div class="row">
+      <div class="search">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="m14 14 4 4"/></svg>
+        <label class="sr" for="q">Search rider, number or bike</label>
+        <input id="q" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Search riders">
+        <button class="clear" id="clear" type="button" aria-label="Clear search" hidden>&times;</button>
+      </div>
+      <label class="sr" for="sort">Sort by</label>
+      <select id="sort">
+        <option value="pos">Sort: position</option>
+        <option value="best">Sort: best lap</option>
+        <option value="name">Sort: name</option>
+        <option value="num">Sort: number</option>
+      </select>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="Class"></div>
+  </div>
+</div>
+
+<main class="wrap">
+  <div class="summary"><div id="count" aria-live="polite"></div><div id="hint"></div></div>
+  <div class="colhead" aria-hidden="true">
+    <div>Pos</div><div>No.</div><div>Rider</div><div>Bike</div><div>Best lap</div><div>Laps</div><div>Total time</div>
+  </div>
+  <ol class="list" id="list"></ol>
+  <p class="note" id="note" hidden></p>
+  <footer>
+    Unofficial search view. Results and timing data belong to
+    <a href="https://protiming.co.za/" target="_blank" rel="noopener">Pro Timing</a>.
+    For the official screen, open
+    <a href="https://protiming.co.za/live/live.html" target="_blank" rel="noopener">live timing</a>.
+  </footer>
+</main>
+
+<script id="snapshot" type="application/json">{"ImageHaut":{"Url":"head--800.jpg","Lien":""},"ImageBas":{"Url":"","Lien":""},"Titre":"Lekoa Lodge - Senior Bikes","Drapeau":0,"HeureJourUTC":"2026-11-07T13:49:28Z","FuseauHoraire":120,"TempsEcoule":12900537,"TempsRestant":-1,"TourRestant":"","FigerTemps":false,"TextePerso":"","FrequenceActualisation":5000,"Page":[],"Filtre":[],"TypeDonnees":0,"Colonnes":[{"Nom":"Position","Texte":"Pos.","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"Numero","Texte":"No.","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"Nom","Texte":"Name","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"Club","Texte":"Club Class","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"MeilleurTour","Texte":"Best lap","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"TpsTour","Texte":"Lap time","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"NbTour","Texte":"Laps","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"Ecart1er","Texte":"Diff. Lleader","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"EcartPrec","Texte":"Diff. Prev.","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"EcartCategorie","Texte":"Diff Class","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"TpsCumule","Texte":"Total time","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"Vehicule","Texte":"Manufacturer","Alignement":0,"ModeImage":false,"ModeAffichage":0},{"Nom":"Commentaire","Texte":"Comment","Alignement":0,"ModeImage":false,"ModeAffichage":0}],"Donnees":[["1","856","Janco Van Niekerk","OR1 Pro","28:33.870","30:42.760","6","-","-","6 Lp.","02:58:21.110","KTM",""],["2","235","Behn Van Schalkwyk","OR1 Pro","28:30.030","35:53.340","6","8:56.230","8:56.230","6 Lp.","03:07:17.340","KTM",""],["3","29","Wayne Farmer","Seniors Pro","31:13.310","32:04.380","5","1 Lp.","1 Lp.","5 Lp.","(C) 02:37:40.140","Husqvarna",""],["4","150","Ashley Engelbrecht","OR1 Pro","30:40.410","31:44.830","5","1 Lp.","2:01.960","5 Lp.","02:39:42.100","Triumph",""],["5","948","Rudi Vieira","OR1 Pro","30:23.510","31:51.550","5","1 Lp.","0.220","5 Lp.","02:39:42.320","KTM",""],["6","107","Tlhakheng Moroahae","High School","30:34.520","34:23.250","5","1 Lp.","13.170","5 Lp.","(C) 02:39:55.490","YAMAHA",""],["7","370","Ulrich Van Aswegen","High School","30:22.930","34:25.930","5","1 Lp.","1.480","14.870","(C) 02:39:56.970","Husqvarna",""],["8","45","Thamakha Moroahae","High School","31:21.740","33:20.890","5","1 Lp.","44.010","45.490","(C) 02:40:40.980","YAMAHA",""],["9","85","Calib Van Der Westhuizen","OR3 Pro","32:09.000","33:19.990","5","1 Lp.","2:06.390","2:50.400","(C) 02:42:47.370","KTM",""],["10","206","Lohan Le Roux","OR2 Pro","30:52.080","35:16.410","5","1 Lp.","28.170","28.170","(C) 02:43:15.540","KTM",""],["11","911","Shaun Mitchell","Masters","31:09.100","35:23.830","5","1 Lp.","11.320","11.320","(C) 02:43:26.860","Gas Gas",""],["12","90","Fergal Mc Adam","Seniors Pro","32:48.780","33:29.370","5","1 Lp.","1:13.180","1:13.180","(C) 02:44:40.040","Husqvarna",""],["13","121","Dylon Baldock","High School","32:38.100","34:20.400","5","1 Lp.","1:39.010","1:39.010","(C) 02:46:19.050","KTM",""],["14","C706","Steven Coetzer","Seniors Pro","32:38.540","35:24.640","5","1 Lp.","38.040","38.040","(C) 02:46:57.090","",""],["15","308","Luhan Kruger","OR1 Pro-Am","33:13.760","{meilleur-temps}33:13.760","5","1 Lp.","2:43.790","2:43.790","(C) 02:49:40.880","KTM",""],["16","376","Henkie Smith","OR3 Pro-Am","33:10.460","35:44.760","5","1 Lp.","59.300","59.300","(C) 02:50:40.180","Husqvarna",""],["17","46","Jordan JV Rensburg","OR2 Pro-Am","33:17.830","36:25.520","5","1 Lp.","7.710","7.710","(C) 02:50:47.890","Yamaha",""],["18","70","Ethan De Wet","OR2 Pro-Am","33:19.030","34:01.190","5","1 Lp.","10.120","10.120","(C) 02:50:58.010","Husqvarna",""],["19","C717","Nathan Mienie","OR1 Pro-Am","34:12.780","35:23.690","5","1 Lp.","1:37.920","1:37.920","(C) 02:52:35.930","KTM",""],["20","C170","Chris SNR Harmse","Seniors Pro","33:54.430","35:24.160","5","1 Lp.","52.430","52.430","(C) 02:53:28.360","KTM",""],["21","438","Katlego Setomi","High School","34:47.550","35:06.600","5","1 Lp.","22.370","13:09.750","(C) 02:53:50.730","YAMAHA",""],["22","176","Xandrè Jansen van Renaburg","Open Rookie","34:20.320","36:34.060","5","1 Lp.","21.020","43.390","(C) 02:54:11.750","Husqvarna",""],["23","235","Bronson Engelbrecht","Masters","34:41.140","36:11.080","5","1 Lp.","1:05.300","1:05.300","(C) 02:55:17.050","",""],["24","8","Tiaan Goosen","OR3 Pro-Am","33:06.410","41:15.450","5","1 Lp.","9.260","9.260","(C) 02:55:26.310","",""],["25","C629","Nicolaas van Niekerk","OR3 Pro-Am","34:39.030","36:27.260","5","1 Lp.","54.130","54.130","(C) 02:56:20.440","KTM",""],["26","343","Johan Bosch","Veterans","33:54.470","39:29.030","5","1 Lp.","1:26.520","1:26.520","(C) 02:57:46.960","",""],["27","178","Johan Fourie","Veterans","34:30.780","38:07.030","5","1 Lp.","15.810","20:22.630","(C) 02:58:02.770","Husqvarna",""],["28","196","Frans De Klerk","Seniors Pro-Am","34:46.810","37:48.110","5","1 Lp.","20.420","36.230","(C) 02:58:23.190","",""],["29","C500","JJ De waal","Masters","34:23.770","37:37.530","5","1 Lp.","37.700","37.700","(C) 02:59:00.890","KTM",""],["30","29","Frederick Bornman","Open Rookie","36:00.090","{meilleur-temps}36:00.090","5","1 Lp.","56.310","56.310","(C) 02:59:57.200","KTM",""],["31","187","Gary Whitehouse","Veterans","34:26.450","38:34.070","5","1 Lp.","35.920","35.920","(C) 03:00:33.120","Sherco",""],["32","777","Sharisma Kriel","Ladies Pro","35:28.840","37:04.150","5","1 Lp.","35.900","5 Lp.","(C) 03:01:09.020","Yamaha",""],["33","C238","Jayden Webb","OR2 Pro","35:42.950","37:19.600","5","1 Lp.","0.550","36.450","(C) 03:01:09.570","Husqvarna",""],["34","218","Herman Botha","Seniors Pro-Am","34:58.300","39:22.970","5","1 Lp.","1:03.270","1:03.270","(C) 03:02:12.840","",""],["35","114","Taylor Mitchell","Ladies Pro","35:01.200","41:16.680","5","1 Lp.","33.340","33.340","(C) 03:02:46.180","Husqvarna",""],["36","78","Ebert Goosen","High School","34:27.760","42:40.620","5","1 Lp.","24.600","24.600","(C) 03:03:10.780","Husqvarna",""],["37","Rau02","Neil Rautenbach","Seniors Pro","35:00.250","39:35.480","5","1 Lp.","5.790","5.790","(C) 03:03:16.570","KTM",""],["38","325","Raymond Cloete","Open Rookie","36:07.270","39:10.060","5","1 Lp.","1:16.380","1:16.380","(C) 03:04:32.950","",""],["39","C517","Danie Bloem","OR2 Pro-Am","35:40.170","39:12.030","5","1 Lp.","13.890","13.890","(C) 03:04:46.840","KTM",""],["40","30","Harry Pretoruis","OR1 Pro-Am","36:28.840","39:16.440","5","1 Lp.","33.970","33.970","(C) 03:05:20.810","KTM",""],["41","774","Jakes Muire","Veterans","36:38.750","39:10.620","5","1 Lp.","24.980","24.980","(C) 03:05:45.790","",""],["42","224","Seth Pon","Open Rookie","36:07.870","39:23.167","5","1 Lp.","32.037","32.037","(C) 03:06:17.827","KTM",""],["43","34","Divan Venter","OR1 Pro-Am","36:18.610","38:07.870","5","1 Lp.","1:14.133","1:14.133","(C) 03:07:31.960","KTM",""],["44","213","Quintin Prinsloo","OR3 Pro","34:04.330","40:50.130","5","1 Lp.","1:56.110","1:56.110","(C) 03:09:28.070","Triumph",""],["45","72","Jan Blignaut","OR1 Pro-Am","37:09.950","40:18.670","5","1 Lp.","17.870","17.870","(C) 03:09:45.940","Husqvarna",""],["46","R235","Tinus Van der merwe","Open Rookie","36:56.470","41:18.310","5","1 Lp.","16.100","16.100","(C) 03:10:02.040","KTM",""],["47","947","Johan Van Der Merwe","Seniors Pro-Am","37:36.770","39:04.490","5","1 Lp.","30.370","30.370","(C) 03:10:32.410","KTM",""],["48","14","Markus Endres","High School","35:28.750","43:45.690","5","1 Lp.","4:34.920","4:34.920","(C) 03:15:07.330","",""],["49","8","Stephan (Vlam) Prinsloo","Open Rookie","34:41.800","37:33.300","4","2 Lp.","1 Lp.","4 Lp.","(C) 02:21:12.470","Honda",""],["50","11","Sean  Nunes","Open Rookie","36:55.050","{meilleur-temps}36:55.050","(C) 4","2 Lp.","2:18.260","2:18.260","(C) 02:23:30.730","Husqvarna",""],["51","177","Gordon Gilbert","High School","36:08.000","38:10.950","4","2 Lp.","2:55.260","2:55.260","(C) 02:26:25.990","YAMAHA",""],["52","11","Werner Troskie","Seniors Pro-Am","36:44.870","40:38.200","(C) 4","2 Lp.","2:47.370","2:47.370","(C) 02:29:13.360","Husqvarna",""],["53","04","Aiden Mare","Open Rookie","36:30.020","39:49.610","4","2 Lp.","1:07.480","1:07.480","(C) 02:30:20.840","Husqvarna",""],["54","8","Jonathan Etheringtin","Open Rookie","35:18.280","43:39.200","4","2 Lp.","31.680","31.680","(C) 02:30:52.520","GasGas",""],["55","103","Quinton Nel","Open Rookie","37:16.550","{meilleur-temps}37:16.550","4","2 Lp.","42.480","42.480","(C) 02:31:35.000","Husqvarna",""],["56","212","Keathan Swanepoel","Open Rookie","37:49.820","40:38.050","4","2 Lp.","3:14.570","3:14.570","(C) 02:34:49.570","KTM",""],["57","133","David Prangley","OR3 Pro-Am","37:02.730","44:17.190","4","2 Lp.","26.040","26.040","(C) 02:35:15.610","Triumph",""],["58","7","Candido Fugareu","Open Rookie","38:33.480","38:58.310","4","2 Lp.","25.170","25.170","(C) 02:35:40.780","KTM",""],["59","199","Cesario Fugareu","Open Rookie","38:18.710","{meilleur-temps}38:18.710","4","2 Lp.","7.200","7.200","(C) 02:35:47.980","KTM",""],["60","43","Danyon Robinson","OR2 Pro-Am","36:42.810","44:22.310","4","2 Lp.","1:00.440","1:00.440","(C) 02:36:48.420","",""],["61","4","Markus  Rabie","OR3 Pro-Am","38:20.670","42:04.910","4","2 Lp.","17.200","17.200","(C) 02:37:05.620","KTM",""],["62","122","Mark Nel","Veterans","37:46.150","45:11.680","4","2 Lp.","1:36.720","1:36.720","(C) 02:38:42.340","Honda",""],["63","C167","Lourens Kleynhans","Seniors Pro-Am","39:10.310","40:22.700","4","2 Lp.","30.450","30.450","(C) 02:39:12.790","Yamaha",""],["64","68","Evan  Howell","Veterans","37:17.220","49:00.440","4","2 Lp.","1:22.740","1:22.740","(C) 02:40:35.530","Beta",""],["65","238","Ruan Joubert","OR2 Pro","38:38.190","42:20.020","4","2 Lp.","35.470","35.470","(C) 02:41:11.000","Kawasaki",""],["66","100","Jaun VD Westhuizen","Seniors Pro","40:15.220","41:45.190","4","2 Lp.","1:20.000","1:20.000","(C) 02:42:31.000","Husqvarna",""],["67","77","Kingo Siegel","High School","40:01.670","45:25.250","4","2 Lp.","1:10.490","1:10.490","(C) 02:43:41.490","YAMAHA",""],["68","X314","Mercia Bester","Ladies Pro","40:40.450","44:45.250","4","2 Lp.","1:39.320","1:39.320","(C) 02:45:20.810","",""],["69","C427","Jason Fraser","Masters","40:14.660","46:56.770","4","2 Lp.","1:31.460","1:31.460","(C) 02:46:52.270","Husqvarna",""],["70","27","Jp  Oosthuizen","OR1 Pro-Am","40:07.500","45:48.950","4","2 Lp.","1:04.030","1:04.030","(C) 02:47:56.300","KTM",""],["71","X315","Martin Bester","Masters","40:02.670","47:40.800","4","2 Lp.","1:19.860","1:19.860","(C) 02:49:16.160","",""],["72","375","Wanja  Smith","Ladies Pro","42:13.810","43:20.960","4","2 Lp.","1:40.550","1:40.550","(C) 02:50:56.710","Husqvarna",""],["73","423","Rachel de Carvalho","Ladies Pro","41:50.340","43:19.310","4","2 Lp.","15.580","15.580","(C) 02:51:12.290","Husqvarna",""],["74","155","Jade  Whitehouse","OR2 Pro-Am","40:57.500","43:43.180","4","2 Lp.","51.620","51.620","(C) 02:52:03.910","Sherco",""],["75","C91","James Hoare","OR1 Pro-Am","33:15.880","1:16:04.050","4","2 Lp.","4:30.870","4:30.870","(C) 02:56:34.780","KTM",""],["76","148","Lyle Roebert","Veterans","43:11.110","47:25.800","4","2 Lp.","19.930","19.930","(C) 02:56:54.710","KTM",""],["77","768","Frans de Bruyn","Veterans","45:19.340","49:08.540","4","2 Lp.","3:25.710","3:25.710","(C) 03:00:20.420","KTM",""],["78","X313","Michael Bester","High School","41:31.730","48:49.140","4","2 Lp.","3:25.460","3:25.460","(C) 03:03:45.880","KTM",""],["79","113","Sean Moran","Masters","42:52.570","48:08.250","(C) 4","2 Lp.","11.610","11.610","(C) 03:03:57.490","Sherco",""],["80","757","Johan Kotze","Open Rookie","46:09.520","49:18.900","4","2 Lp.","5:13.780","5:13.780","(C) 03:09:11.270","Yamaha",""],["81","24","Thian Labuschagne","Open Rookie","45:36.870","49:21.840","4","2 Lp.","1.010","1.010","(C) 03:09:12.280","Yamaha",""],["82","111","Ian Wallace","Veterans","45:06.250","50:02.630","4","2 Lp.","1:58.160","1:58.160","(C) 03:11:10.440","Honda",""],["83","13","Clive Robinson","Masters","43:02.170","1:18:06.060","4","2 Lp.","13:15.890","13:15.890","(C) 03:24:26.330","KTM",""],["84","J51","Jay Eales","OR1 Pro","29:39.890","31:50.320","3","3 Lp.","1 Lp.","3 Lp.","01:33:01.680","Yamaha",""],["85","55","Triston Spencer","High School","32:27.430","35:37.750","3","3 Lp.","6:08.170","6:08.170","(C) 01:39:09.850","Yamaha",""],["86","686","Sean Spencer","Masters","33:37.500","35:14.920","3","3 Lp.","2:03.330","2:03.330","(C) 01:41:13.180","Yamaha",""],["87","22","Brent Dos Santos","OR2 Pro-Am","37:02.530","38:44.410","3","3 Lp.","9:45.420","9:45.420","(C) 01:50:58.600","",""],["88","109","Ettienne Rabie","Masters","37:14.390","39:46.640","3","3 Lp.","2:16.370","2:16.370","(C) 01:53:14.970","KTM",""],["89","71","Jamie Pitzner","Seniors Pro-Am","38:47.220","41:20.420","3","3 Lp.","4:11.940","4:11.940","(C) 01:57:26.910","Yamaha",""],["90","014","Johan Visser","Open Rookie","40:04.670","41:41.150","3","3 Lp.","2:09.790","2:09.790","(C) 01:59:36.700","KTM",""],["91","311","Xaiden Swanepoel","Open Rookie","40:01.030","43:22.830","3","3 Lp.","1:36.010","1:36.010","(C) 02:01:12.710","KTM",""],["92","C770","Francois Bosch","Masters","35:42.490","1:07:10.590","3","3 Lp.","15:38.890","3 Lp.","(C) 02:16:51.600","KTM",""],["93","C202","Juan Agostini","OR3 Pro","30:36.480","1:19:01.620","3","3 Lp.","2:22.980","18:01.870","(C) 02:19:14.580","KTM",""],["94","13","Juan-Pierre Naude","OR2 Pro-Am","39:24.590","1:03:44.020","3","3 Lp.","1:15.210","1:15.210","(C) 02:20:29.790","",""],["95","C552","Estiaan Coetzer","OR3 Pro","33:45.350","1:16:19.840","3","3 Lp.","4:19.610","4:19.610","(C) 02:24:49.400","",""],["96","69","Craig Henning","Open Rookie","48:43.850","52:49.160","3","3 Lp.","2:10.340","2:10.340","(C) 02:26:59.740","Kawasaki",""],["97","128","Mikko Seeber","OR3 Pro-Am","51:21.150","55:23.590","3","3 Lp.","9:54.460","9:54.460","(C) 02:36:54.200","Honda",""],["98","79","Deruk Van Aswegen","OR1 Pro","27:42.660","29:53.890","2","4 Lp.","1 Lp.","2 Lp.","00:57:36.550","Kawasaki",""],["99","C128","Chris JNR Harmse","OR3 Pro","32:37.240","{meilleur-temps}32:37.240","2","4 Lp.","6:40.310","2 Lp.","(C) 01:04:16.860","KTM",""],["100","c149","John-Louis Kleynhans","OR3 Pro-Am","39:50.160","{meilleur-temps}39:50.160","2","4 Lp.","10:27.590","10:27.590","(C) 01:14:44.450","KTM",""],["101","8","Hein Rabie","Masters","44:32.370","44:39.100","2","4 Lp.","11:27.020","11:27.020","(C) 01:26:11.470","Honda",""],["102","C125","Stefan De Klerk","OR1 Pro-Am","39:02.650","56:05.710","2","4 Lp.","2:56.890","2:56.890","(C) 01:29:08.360","GasGas",""],["103","888","Faan  Prinsloo","Open Rookie","48:41.960","{meilleur-temps}48:41.960","2","4 Lp.","4:55.490","4:55.490","(C) 01:34:03.850","Yamaha",""],["104","52","Herman Le Roux","Masters","46:27.370","1:18:20.860","2","4 Lp.","27:44.380","27:44.380","(C) 02:01:48.230","Yamaha",""],["105","81","Susan De Wet","Ladies Pro","1:05:48.960","{meilleur-temps}1:05:48.960","2","4 Lp.","11:14.660","11:14.660","(C) 02:13:02.890","",""],["106","C78","Stefan Labuschagne","Seniors Pro-Am","37:03.840","{meilleur-temps}37:03.840","2","4 Lp.","13:38.220","13:38.220","02:26:41.110","HUQVARNA",""],["107","488","Nathan Godrich","OR2 Pro","30:55.870","{meilleur-temps}30:55.870","1","5 Lp.","1 Lp.","1 Lp.","(C) 00:29:55.870","KTM",""],["108","X318","Miga Viljoen","High School","40:27.700","{meilleur-temps}40:27.700","1","5 Lp.","6:31.830","6:31.830","(C) 00:36:27.700","KTM",""],["109","11","Divan Swanepoel","OR1 Pro-Am","44:23.310","{meilleur-temps}44:23.310","1","5 Lp.","1:55.610","1:55.610","(C) 00:38:23.310","KTM",""],["110","220","Christiaan Kroezen","OR2 Pro","39:29.940","{meilleur-temps}39:29.940","1","5 Lp.","6.630","6.630","(C) 00:38:29.940","GasGas",""],["111","c745","Pieter  Compaan","OR3 Pro-Am","47:19.450","{meilleur-temps}47:19.450","1","5 Lp.","49.510","49.510","(C) 00:39:19.450","Husqvarna",""],["112","79","Jonathan  Webb","Seniors Pro","42:03.940","{meilleur-temps}42:03.940","1","5 Lp.","44.490","44.490","(C) 00:40:03.940","Yamaha",""],["113","609","Sthian Labuschagne","Open Rookie","52:35.840","{meilleur-temps}52:35.840","1","5 Lp.","2:31.900","2:31.900","(C) 00:42:35.840","YAMAHA",""],["114","420","Vincent Kroezen","OR2 Pro","45:22.880","{meilleur-temps}45:22.880","1","5 Lp.","1:47.040","1:47.040","(C) 00:44:22.880","Kawasaki",""],["115","7","Dewald Prinsloo","OR2 Pro-Am","53:29.910","{meilleur-temps}53:29.910","1","5 Lp.","2:07.030","2:07.030","(C) 00:46:29.910","",""],["116","47","Thato Mphonyo","High School","53:45.790","{meilleur-temps}53:45.790","1","5 Lp.","3:15.880","3:15.880","(C) 00:49:45.790","",""]],"Messages":["12:14:21>Green flag "]}</script>
+<script>
+(function(){
+'use strict';
+var SITE='https://protiming.co.za/';
+var params=new URLSearchParams(location.search);
+var onSite=/(^|\.)protiming\.co\.za$/i.test(location.hostname);
+// Same-origin when hosted on protiming.co.za. ?data=<folder url> points at a mirror of the feed.
+var DATA_BASE=params.get('data')||(onSite?'/live/':SITE+'live/');
+if(DATA_BASE.slice(-1)!=='/')DATA_BASE+='/';
+var FLAGS=['Green flag','Yellow flag','Red flag','Chequered flag','Yellow sector','Slow zone','Stopped'];
+
+var $=function(id){return document.getElementById(id)};
+var state={feed:null,rows:[],cols:[],ix:{},source:'saved',fetchedAt:0,q:'',cat:'',sort:'pos',open:{},page:1};
+var timer=null;
+
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function fold(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()}
+// Feed cells can look like "{css-class}text".
+function cell(v){v=v==null?'':String(v);var m=/^\{([^}]*)\}([\s\S]*)$/.exec(v);return m?{t:m[2],c:m[1]}:{t:v,c:''}}
+function toMs(t){ // "28:33.870" or "02:58:21.110" -> ms
+  var m=/(\d+(?::\d+){0,2}(?:\.\d+)?)/.exec(String(t||''));if(!m)return Infinity;
+  var p=m[1].split(':').map(Number),s=0;for(var i=0;i<p.length;i++)s=s*60+p[i];return s>0?s*1000:Infinity}
+function clock(ms){ms=Math.max(0,Math.floor(ms/1000));var h=Math.floor(ms/3600),m=Math.floor(ms%3600/60),s=ms%60;
+  return h+':'+('0'+m).slice(-2)+':'+('0'+s).slice(-2)}
+
+function normalize(feed){
+  if(!feed||!Array.isArray(feed.Colonnes)||!Array.isArray(feed.Donnees))throw new Error('Unexpected feed format');
+  var cols=feed.Colonnes,ix={};
+  cols.forEach(function(c,i){ix[c.Nom]=i});
+  var catIx=ix.Categorie!=null?ix.Categorie:ix.Club!=null?ix.Club:-1;
+  if(catIx<0)cols.forEach(function(c,i){if(catIx<0&&!/^Ecart/.test(c.Nom)&&/class|categ/i.test(c.Texte||''))catIx=i});
+  var raw=[];
+  if(feed.TypeDonnees==0)feed.Donnees.forEach(function(r){raw.push({r:r,g:''})});
+  else feed.Donnees.forEach(function(g){(g.CH||[]).forEach(function(r){raw.push({r:r,g:g.Texte||g.Nom||''})})});
+  var seen={},rows=raw.filter(function(x){return Array.isArray(x.r)}).map(function(x,i){
+    var get=function(k){return ix[k]!=null?cell(x.r[ix[k]]):{t:'',c:''}};
+    var cat=(catIx>=0?cell(x.r[catIx]).t:x.g).trim()||'Unclassified';
+    seen[cat]=(seen[cat]||0)+1;
+    var o={i:i,raw:x.r,cat:cat,catPos:seen[cat],pos:get('Position').t,num:get('Numero').t,name:get('Nom').t,
+      bike:get('Vehicule').t,best:get('MeilleurTour'),laps:get('NbTour').t,total:get('TpsCumule').t,gap:get('Ecart1er').t};
+    o.key=o.num+'|'+o.name;
+    o.hay=fold([o.name,o.num,o.cat,o.bike].join(' '));
+    return o;
+  });
+  return {cols:cols,ix:ix,rows:rows,catIx:catIx};
+}
+
+function setFeed(feed,source){
+  var n=normalize(feed);
+  state.feed=feed;state.cols=n.cols;state.ix=n.ix;state.rows=n.rows;state.catIx=n.catIx;state.source=source;
+  if(state.cat&&!n.rows.some(function(r){return r.cat===state.cat}))state.cat='';
+  render();
+}
+
+/* ---------- data loading ---------- */
+function load(manual){
+  var ctl=new AbortController(),to=setTimeout(function(){ctl.abort()},8000);
+  if(manual)$('refresh').textContent='Refreshing';
+  return fetch(DATA_BASE+'r'+state.page+'.json?t='+Date.now(),{cache:'no-store',signal:ctl.signal})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text()})
+    .then(function(t){state.fetchedAt=Date.now();setFeed(JSON.parse(t.replace(/^﻿/,'')),'live');return true})
+    .catch(function(){
+      if(!state.feed||state.source==='saved'){
+        try{setFeed(JSON.parse($('snapshot').textContent),'saved')}catch(e){state.source='none';render()}
+      }else{state.source='stale';render()}
+      return false})
+    .then(function(ok){clearTimeout(to);$('refresh').textContent='Refresh';schedule(ok);return ok});
+}
+function schedule(ok){
+  clearTimeout(timer);
+  var every=ok?Math.max(Number(state.feed&&state.feed.FrequenceActualisation)||0,10000):60000;
+  timer=setTimeout(function(){if(document.hidden)schedule(ok);else load()},every);
+}
+
+/* ---------- rendering ---------- */
+function updated(){
+  var f=state.feed;if(!f||!f.HeureJourUTC)return null;
+  var d=new Date(f.HeureJourUTC);if(isNaN(d))return null;
+  var local=new Date(d.getTime()+(Number(f.FuseauHoraire)||0)*60000);
+  var mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][local.getUTCMonth()];
+  return {age:Date.now()-d.getTime(),
+    text:local.getUTCDate()+' '+mon+' '+local.getUTCFullYear()+', '+('0'+local.getUTCHours()).slice(-2)+':'+('0'+local.getUTCMinutes()).slice(-2)};
+}
+function renderHeader(){
+  var f=state.feed,b=$('badge'),u=updated(),note=$('note');
+  if(!f){b.className='badge saved';b.textContent='No data';$('meta').textContent='Results could not be loaded.';
+    note.hidden=false;note.textContent='No results are available right now. Open the official live timing page instead.';return}
+  $('title').textContent=f.Titre||'Live results';
+  document.title=(f.Titre?f.Titre+' | ':'')+'Live Results Search';
+  var fresh=u&&u.age<3*60000;
+  if(state.source==='live'&&fresh){b.className='badge live';b.textContent='Live'}
+  else if(state.source==='live'){b.className='badge latest';b.textContent='Latest results'}
+  else if(state.source==='stale'){b.className='badge saved';b.textContent='Connection lost'}
+  else{b.className='badge saved';b.textContent='Saved copy'}
+  var flag=$('flag');flag.textContent='';
+  if(state.source==='live'&&fresh&&FLAGS[f.Drapeau]){flag.className='badge';flag.textContent=FLAGS[f.Drapeau]}else flag.className='';
+  var meta=$('meta');meta.textContent='';
+  if(u){meta.append('Last update ');meta.append(el('b',null,u.text))}
+  if(Number(f.TempsEcoule)>0){meta.append(u?'  ·  Race time ':'Race time ');meta.append(el('b',null,clock(Number(f.TempsEcoule))))}
+  if(state.source==='saved'){
+    note.hidden=false;
+    note.textContent='Showing a saved copy of the results'+(u?' from '+u.text:'')+
+      '. Live updates load automatically when this page can reach protiming.co.za. Use "Official live timing" for the live screen.';
+  }else if(state.source==='stale'){
+    note.hidden=false;note.textContent='Lost the connection to the results feed. Showing the last results received. Retrying every minute.';
+  }else note.hidden=true;
+}
+function renderChips(){
+  var box=$('chips'),counts={},order=[];
+  state.rows.forEach(function(r){if(!(r.cat in counts)){counts[r.cat]=0;order.push(r.cat)}counts[r.cat]++});
+  order.sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true})});
+  box.textContent='';
+  [['','All classes',state.rows.length]].concat(order.map(function(c){return [c,c,counts[c]]})).forEach(function(x){
+    var b=el('button','chip',x[1]);b.type='button';b.dataset.cat=x[0];
+    b.setAttribute('aria-pressed',String(state.cat===x[0]));
+    b.append(el('span',null,String(x[2])));box.append(b);
+  });
+}
+function visible(){
+  var toks=fold(state.q).split(/\s+/).filter(Boolean);
+  var out=state.rows.filter(function(r){
+    if(state.cat&&r.cat!==state.cat)return false;
+    for(var i=0;i<toks.length;i++)if(r.hay.indexOf(toks[i])<0)return false;
+    return true});
+  var s=state.sort;
+  if(s==='name')out.sort(function(a,b){return a.name.localeCompare(b.name)});
+  else if(s==='num')out.sort(function(a,b){return (parseInt(a.num,10)||1e9)-(parseInt(b.num,10)||1e9)});
+  else if(s==='best')out.sort(function(a,b){return toMs(a.best.t)-toMs(b.best.t)||a.i-b.i});
+  return out;
+}
+function renderList(){
+  var rows=visible(),list=$('list'),inCat=!!state.cat;
+  var what=rows.length===1?'rider':'riders';
+  var c=$('count');c.textContent='';
+  c.append(el('strong',null,String(rows.length)),' '+what+(inCat?' in '+state.cat:'')+(state.q.trim()?' matching "'+state.q.trim()+'"':''));
+  $('hint').textContent=rows.length?'Tap a rider for details':'';
+  list.textContent='';
+  if(!rows.length){
+    var e=el('li','empty',state.rows.length?'No riders match your search.':'No results yet.');
+    if(state.q||state.cat){var r=el('button','btn','Clear search and class');r.type='button';r.id='reset';e.append(el('br'),r)}
+    list.append(e);return}
+  var frag=document.createDocumentFragment();
+  rows.forEach(function(r){
+    var li=el('li','item'),open=!!state.open[r.key];
+    var h=el('button','head');h.type='button';h.dataset.key=r.key;h.setAttribute('aria-expanded',String(open));
+    var pos=el('div','pos',inCat?String(r.catPos):(r.pos||'-'));
+    pos.append(el('small',null,inCat?'class':'overall'));
+    var who=el('div','who');who.append(el('div','name',r.name||'Unknown'));
+    var sub=el('div','sub');sub.append(el('span','cls',r.cat));
+    sub.append(inCat?' · overall P'+(r.pos||'-'):' · class P'+r.catPos);
+    if(r.bike)sub.append(el('span','bk',' · '+r.bike));
+    who.append(sub);
+    var best=el('div','wide'+(r.best.c?' best':''),r.best.t||'-');
+    var nums=el('div','nums',r.total||'-');nums.append(el('small',null,(r.laps||'0')+' laps'));
+    h.append(pos,el('div','plate',r.num||'-'),who,el('div','wide txt',r.bike||'-'),best,el('div','wide',r.laps||'-'),nums);
+    li.append(h);
+    if(open)li.append(detail(r));
+    frag.append(li);
+  });
+  list.append(frag);
+}
+function detail(r){
+  var dl=el('dl','detail');
+  var add=function(k,v,cls){if(v==='')return;var d=el('div');d.append(el('dt',null,k),el('dd',cls||null,v));dl.append(d)};
+  add('Class position','P'+r.catPos+' in '+r.cat);
+  state.cols.forEach(function(c,i){
+    if(c.ModeImage||i===state.ix.Nom||i===state.ix.Numero)return;
+    var v=cell(r.raw[i]);add(c.Texte||c.Nom,v.t.trim(),v.c?'best':'');
+  });
+  return dl;
+}
+function render(){renderHeader();renderChips();renderList();syncUrl()}
+
+/* ---------- url state ---------- */
+function syncUrl(){
+  var p=new URLSearchParams();
+  if(state.cat)p.set('class',state.cat);if(state.q.trim())p.set('q',state.q.trim());if(state.sort!=='pos')p.set('sort',state.sort);
+  var h=p.toString();try{history.replaceState(null,'',h?'#'+h:location.pathname+location.search)}catch(e){}
+}
+function readUrl(){
+  var p=new URLSearchParams(location.hash.slice(1));
+  state.cat=p.get('class')||'';state.q=p.get('q')||'';
+  state.sort=/^(pos|best|name|num)$/.test(p.get('sort')||'')?p.get('sort'):'pos';
+  $('q').value=state.q;$('sort').value=state.sort;$('clear').hidden=!state.q;
+}
+
+/* ---------- events ---------- */
+$('q').addEventListener('input',function(e){state.q=e.target.value;$('clear').hidden=!state.q;renderList();syncUrl()});
+$('clear').addEventListener('click',function(){state.q='';$('q').value='';$('clear').hidden=true;$('q').focus();renderList();syncUrl()});
+$('sort').addEventListener('change',function(e){state.sort=e.target.value;renderList();syncUrl()});
+$('chips').addEventListener('click',function(e){
+  var b=e.target.closest('.chip');if(!b)return;state.cat=b.dataset.cat;
+  Array.prototype.forEach.call($('chips').children,function(c){c.setAttribute('aria-pressed',String(c===b))});
+  renderList();syncUrl()});
+$('list').addEventListener('click',function(e){
+  if(e.target.closest('#reset')){state.q='';state.cat='';$('q').value='';$('clear').hidden=true;render();return}
+  var h=e.target.closest('.head');if(!h)return;
+  var k=h.dataset.key;state.open[k]=!state.open[k];renderList()});
+$('refresh').addEventListener('click',function(){load(true)});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-state.fetchedAt>15000)load()});
+
+readUrl();
+try{setFeed(JSON.parse($('snapshot').textContent),'saved')}catch(e){}
+load();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){});
+})();
+</script>
+</body>
+</html>
