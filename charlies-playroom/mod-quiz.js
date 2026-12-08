@@ -9,6 +9,7 @@
      vis    html shown above the question (pictures, clock, dots)
      ask    html of the question line; put <span class="qm" id="qm">?</span> where the answer pops in
      opts   [{h: html, v: value}]   ans: the right value   say: line keys said after the right answer
+            (a wrong answer shows the right one, says the same lines, then asks a new question)
      sty    'num' big number buttons, 'pic' picture buttons, 'word' word buttons */
 window.PLAYROOM_MODS.push(function(api){
 'use strict';
@@ -62,20 +63,26 @@ A.qopt=async t=>{
   if(!Q||Q.locked)return;
   const q=Q.q,o=q.opts[+t.dataset.i],run=S.run,qid=Q.qid;
   if(o.v!==q.ans){
-    Q.wrong++;t.disabled=true;wob(t);SFX.oops();say(['f_tryagain']);
-    if(Q.wrong>=2){const r=$$('#q [data-a="qopt"]').find(b=>q.opts[+b.dataset.i].v===q.ans);if(r)r.classList.add('hint');}
-    return;
+    /* wrong: show and say the right answer, then give a new example (no star) */
+    Q.locked=true;t.classList.add('wrong');wob(t);SFX.oops();
+    const r=$$('#q [data-a="qopt"]').find(b=>q.opts[+b.dataset.i].v===q.ans);
+    if(r){r.classList.add('show');const m=$('#qm');if(m){m.textContent=q.fill!==undefined?q.fill:q.opts[+r.dataset.i].h;m.classList.add('pop');}}
+    const tell=(q.say||[]).filter(k=>k!=='f_yes');
+    await say(tell.length?tell:(Q.def.retry||['f_tryagain']));
+    if(S.run!==run||Q.qid!==qid)return;
+    await wait(900);if(S.run!==run||Q.qid!==qid)return;
+    nextQ();return;
   }
   Q.locked=true;t.classList.remove('hint');t.classList.add('right');SFX.good();
   const qm=$('#qm');if(qm){qm.textContent=q.fill!==undefined?q.fill:o.h;qm.classList.add('pop');}
-  const helped=Q.wrong>=2;
+  const helped=false;
   if(!helped){Q.stars++;if(!Q.replay){prog(Q.id).stars=Q.stars;save();}drawStars(true);SFX.star();}
   const done=!helped&&Q.stars>=Q.need;
   if(!done)$('#nw').innerHTML='<button class="btn nextbtn" data-a="qnext" aria-label="Next">'+I.next+'</button>';
-  await say(q.say&&q.say.length?q.say:['f_yes']);
+  await say(q.say&&q.say.length?q.say:(Q.def.yes||['f_yes']));
   if(S.run!==run||Q.qid!==qid)return;
   if(done){await wait(450);if(S.run!==run||Q.qid!==qid)return;finish();}
-  else if(!helped)say([praise()]);
+  else if(!helped)say([Q.def.praise?pick(Q.def.praise):praise()]);
 };
 A.qnext=()=>{if(Q&&S.screen==='quiz')nextQ();};
 function finish(){
@@ -85,8 +92,8 @@ function finish(){
   if(d.onDone)extra=d.onDone(first);
   const back=d.back||'home';
   go('done',{title:esc(d.doneTitle||d.title)+'!',sub:(extra&&extra.sub)||'',
-    btns:(extra&&extra.btns)||[['Play again','quiz',{id:Q.id}],['Back','go',{to:back}]],
-    say:(extra&&extra.say)||(first&&d.unlocks?['f_done','f_unlocked']:['f_done'])});
+    btns:(extra&&extra.btns)||[[d.againLabel||'Play again','quiz',{id:Q.id}],[d.backLabel||'Back','go',{to:back}]],
+    say:(extra&&extra.say)||d.doneSay||(first&&d.unlocks?['f_done','f_unlocked']:['f_done'])});
 }
 api.quiz={register:register,start:start,defs:DEFS,cur:()=>Q,isDone:isDone,isOpen:isOpen,
   stars:id=>{const d=DEFS[id],p=api.P.q&&api.P.q[id];return starRow(p?(p.done?d.need:p.stars||0):0,d.need);}};

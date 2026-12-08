@@ -26,16 +26,28 @@ PACKS.forEach(applyPack);
 const LINES=buildLines();
 const BUNDLED={};(window.__VOICE||[]).forEach(k=>{BUNDLED[k]='voice/'+k+'.mp3';});
 const CLIPS=Object.assign({},BUNDLED);
+/* the web version loads its recorded clips in packs after the page starts */
+window.__addClips=o=>{Object.keys(o||{}).forEach(k=>{if(typeof o[k]==='string'&&o[k].indexOf('data:audio/')===0)CLIPS[k]=o[k];});};
+(window.__CLIPQ||[]).forEach(window.__addClips);
 const VOWELS='aeiou';
 
 /* ---------- saved progress ---------- */
-const KEY='charlie-playroom-v1';
+const KEY0='charlie-playroom-v1';
+/* with profiles each child has their own saved progress under its own key */
+const keyFor=name=>PROFILES.length?KEY0+':'+name.toLowerCase().replace(/[^a-z0-9]/g,''):KEY0;
+let KEY=keyFor(PROFILES[0]||NAME_DEFAULT);
 const DEFAULTS={name:NAME_DEFAULT,stars:{1:0,2:0},done:{1:false,2:false},unlockAll:false,seenLetters:[],alphaDone:false,
   wheel:['red','yellow','blue'],wheelDone:false,seenWords:[],blended:[],voice:'',sfx:true,vox:true,
   q:{},spelled:[],traced:[],stories:[]};
 const clone=o=>JSON.parse(JSON.stringify(o));
-let P=(function(){try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);return Object.assign(clone(DEFAULTS),o);}}catch(e){}return clone(DEFAULTS);})();
-['red','yellow','blue'].forEach(c=>{if(P.wheel.indexOf(c)<0)P.wheel.push(c);});
+function loadP(){
+  let o=clone(DEFAULTS);try{const raw=localStorage.getItem(KEY);if(raw)o=Object.assign(o,JSON.parse(raw));}catch(e){}
+  if(PROFILES.length)o.name=PROFILES.find(n=>keyFor(n)===KEY)||o.name;
+  ['red','yellow','blue'].forEach(c=>{if(o.wheel.indexOf(c)<0)o.wheel.push(c);});
+  return o;
+}
+let P=loadP();
+function useProfile(name){KEY=keyFor(name);P=loadP();P.name=name;voiceObj=pickVoice();}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(P));}catch(e){}}
 
 /* ---------- sound effects ---------- */
@@ -68,6 +80,15 @@ const ntWait={};let ntId=0;
 window.__ttsDone=id=>{const f=ntWait[id];if(f){delete ntWait[id];f();}};
 let voices=[],voiceObj=null,token=0,curAudio=null,curFin=null,lastCancel=0;
 function enVoices(){return voices.filter(v=>/^en([-_]|$)/i.test(v.lang));}
+let frVoice=null;
+function pickFr(){
+  const fr=voices.filter(v=>/^fr([-_]|$)/i.test(v.lang));if(!fr.length)return null;
+  const score=v=>{let s=0;const n=v.name.toLowerCase(),l=v.lang.replace('_','-').toLowerCase();
+    if(l==='fr-fr')s+=5;if(/natural|online/.test(n))s+=5;if(/google/.test(n))s+=2;
+    if(/female|amelie|amélie|audrey|aurelie|julie|denise|eloise|vivienne|celine|léa|lea/.test(n))s+=3;return s;};
+  return fr.slice().sort((a,b)=>score(b)-score(a))[0];
+}
+const langOf=k=>typeof k==='string'&&k.indexOf('fr_')===0?'fr':'en';
 function pickVoice(){
   const en=enVoices();if(!en.length)return null;
   if(P.voice){const f=en.find(v=>v.name===P.voice);if(f)return f;}
@@ -82,7 +103,7 @@ function pickVoice(){
   };
   return en.slice().sort((a,b)=>score(b)-score(a))[0];
 }
-function loadVoices(){if(!hasTTS)return;voices=speechSynthesis.getVoices()||[];voiceObj=pickVoice();}
+function loadVoices(){if(!hasTTS)return;voices=speechSynthesis.getVoices()||[];voiceObj=pickVoice();frVoice=pickFr();}
 if(hasTTS){loadVoices();try{speechSynthesis.onvoiceschanged=loadVoices;}catch(e){}}
 function stopVoice(){
   token++;
@@ -91,41 +112,48 @@ function stopVoice(){
   if(NTTS){try{NTTS.stop();}catch(e){}}
   if(hasTTS){try{if(speechSynthesis.speaking||speechSynthesis.pending){lastCancel=performance.now();}speechSynthesis.cancel();}catch(e){}}
 }
-/* one reusable <audio> element; iOS Safari blocks new Audio() objects started outside a tap */
-let VEL=null;
-function voiceEl(){if(!VEL){VEL=new Audio();VEL.preload='auto';VEL.setAttribute('playsinline','');window.__voiceEl=VEL;}return VEL;}
-window.__voiceEl=null;window.__getVoiceEl=voiceEl;
+/* One audio player for every clip. iPhones only allow sound that starts from a tap, so the first tap
+   plays a tiny silent clip on this player; after that it may play clip after clip on its own. */
+const AU=new Audio();AU.preload='auto';let auOk=false;
+const SILENT='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAABAAAAlgAenp6enp6enp6enp6enp6enp6enp6enp6pqampqampqampqampqampqampqampqamptPT09PT09PT09PT09PT09PT09PT09PT09P/////////////////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQCcQAAAAAAAAJY+/rsqgAAAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
+function unlockAudio(){
+  if(auOk)return;auOk=true;
+  try{AU.src=SILENT;const p=AU.play();if(p&&p.catch)p.catch(e=>{if(e&&e.name==='NotAllowedError')auOk=false;});}catch(e){auOk=false;}
+}
+['pointerdown','touchend','click'].forEach(ev=>document.addEventListener(ev,unlockAudio,{capture:true,passive:true}));
 function playClip(uri){
   return new Promise(res=>{
-    let done=false;const fin=()=>{if(!done){done=true;if(curFin===fin)curFin=null;res();}};
-    const a=voiceEl();a.onended=null;a.onerror=null;a.src=uri;curAudio=a;curFin=fin;
+    let done=false;const fin=()=>{if(!done){done=true;curFin=null;res();}};
+    const a=AU;curAudio=a;curFin=fin;
     a.onended=fin;a.onerror=fin;
-    const p=a.play();if(p&&p.catch)p.catch(fin);
+    try{a.src=uri;const p=a.play();if(p&&p.catch)p.catch(fin);}catch(e){fin();}
     setTimeout(fin,12000);
   });
 }
-function ttsSpeak(text){
+function ttsSpeak(text,lang){
+  const fr=lang==='fr';
   return new Promise(res=>{
     if(NTTS){
       let done=false;const id='u'+(++ntId);
       const fin=()=>{if(!done){done=true;delete ntWait[id];curFin=null;res();}};
       curFin=fin;ntWait[id]=fin;
-      try{NTTS.speak(String(text),id);}catch(e){fin();}
+      try{if(NTTS.speakLang)NTTS.speakLang(String(text),id,fr?'fr':'en');else NTTS.speak(String(text),id);}catch(e){fin();}
       setTimeout(fin,9000);return;
     }
     if(!hasTTS)return res();
     let done=false;const fin=()=>{if(!done){done=true;curFin=null;res();}};
     curFin=fin;
     const u=new SpeechSynthesisUtterance(text);
-    if(voiceObj){u.voice=voiceObj;u.lang=voiceObj.lang;}else{u.lang='en-GB';}
-    u.rate=.82;u.pitch=1.08;u.onend=fin;u.onerror=fin;
+    if(fr){if(frVoice){u.voice=frVoice;u.lang=frVoice.lang;}else{u.lang='fr-FR';}}
+    else if(voiceObj){u.voice=voiceObj;u.lang=voiceObj.lang;}else{u.lang='en-GB';}
+    u.rate=fr?.85:.82;u.pitch=fr?1.05:1.08;u.onend=fin;u.onerror=fin;
     const go=()=>{try{speechSynthesis.speak(u);}catch(e){fin();}};
     const gap=lastCancel?Math.max(0,70-(performance.now()-lastCancel)):0;
     if(gap>0)setTimeout(go,gap);else go();
     setTimeout(fin,9000);
   });
 }
-function nameP(){return {k:'name_'+P.name.trim().toLowerCase().replace(/[^a-z]/g,''),t:P.name};}
+function nameP(){const k='name_'+P.name.trim().toLowerCase().replace(/[^a-z]/g,'');return {k:k,t:LINES[k]||P.name,name:true};}
 function partsOf(list){
   return list.map(it=>{
     if(typeof it==='string'){if(!(it in LINES))console.warn('missing line',it);return {k:it,t:LINES[it]||it};}
@@ -135,11 +163,20 @@ function partsOf(list){
 async function say(list){
   stopVoice();const my=token;
   if(!P.vox||!list||!list.length)return;
-  const parts=partsOf(list);
+  let parts=partsOf(list);
+  /* a name with no recorded clip is left out, so the rest of the line can still use the recorded voice */
+  if(parts.some(p=>p.name&&!CLIPS[p.k])&&parts.some(p=>!p.name)&&parts.every(p=>p.name||CLIPS[p.k]))parts=parts.filter(p=>!p.name);
   if(parts.every(p=>p.k&&CLIPS[p.k])){
     for(const p of parts){if(my!==token)return;await playClip(CLIPS[p.k]);if(my!==token)return;await wait(50);}
-  }else{
-    await ttsSpeak(parts.map(p=>p.t).join(' '));
+    return;
+  }
+  /* some line has no clip: speak in groups by language (English and French), each group recorded if it can be */
+  const groups=[];
+  parts.forEach(p=>{const l=langOf(p.k);const g=groups[groups.length-1];if(g&&g.lang===l)g.parts.push(p);else groups.push({lang:l,parts:[p]});});
+  for(const g of groups){
+    if(my!==token)return;
+    if(groups.length>1&&g.parts.every(p=>p.k&&CLIPS[p.k])){for(const p of g.parts){if(my!==token)return;await playClip(CLIPS[p.k]);await wait(50);}}
+    else await ttsSpeak(g.parts.map(p=>p.t).join(' '),g.lang);
   }
 }
 
@@ -204,9 +241,17 @@ document.addEventListener('click',e=>{
 
 /* ---------- splash + home ---------- */
 R.splash=()=>{
+  if(PROFILES.length){
+    app.innerHTML='<div class="splash"><div class="sub">Who is playing?</div><div class="who">'+PROFILES.map((n,i)=>
+      '<button class="btn whobtn" data-a="pickp" data-n="'+esc(n)+'" style="--c:var(--'+['sea','rose','leaf','grape'][i%4]+');--shade:var(--'+['sea','rose','leaf','grape'][i%4]+'-d)">'+
+      '<span class="whoi">'+esc(n.charAt(0).toUpperCase())+'</span><span class="whon">'+esc(n)+'</span></button>').join('')+'</div></div>';
+    return;
+  }
   app.innerHTML='<div class="splash">'+nameBlocks()+'<div class="sub">Playroom</div><button class="btn playbtn" data-a="start" aria-label="Play">'+I.play+'</button><p class="tap">Tap to play</p></div>';
 };
 A.start=()=>{ac();SFX.good();go('home');say(['g_hi',nameP(),'g_play']);};
+A.pickp=t=>{useProfile(t.dataset.n);A.start();};
+A.switchp=()=>{stopVoice();go('splash');ac();say(['g_who']);};
 const ART={
   nums:'<span class="art"><i class="blk" style="--rot:-7deg">1</i><i class="blk" style="--rot:4deg">2</i><i class="blk" style="--rot:-3deg">3</i></span>',
   abc:'<span class="art"><i class="blk" style="--rot:5deg">A</i><i class="blk" style="--rot:-6deg">b</i><i class="blk" style="--rot:3deg">c</i></span>',
@@ -215,6 +260,7 @@ const ART={
   read:'<span class="art"><span class="aemo">\uD83D\uDCD6</span></span>',
   spell:'<span class="art"><i class="blk" style="--rot:-5deg">d</i><i class="blk" style="--rot:4deg">o</i><i class="blk hole" style="--rot:-3deg">?</i></span>',
   explore:'<span class="art"><span class="aemo">\uD83C\uDF0D</span></span>',
+  french:'<span class="art"><span class="frflag"><i></i><i></i><i></i></span></span>',
   paint:'<span class="art"><span class="paintplate"><svg viewBox="0 0 120 104" aria-hidden="true"><defs><clipPath id="cR"><circle cx="44" cy="40" r="30"/></clipPath><clipPath id="cY"><circle cx="76" cy="40" r="30"/></clipPath><clipPath id="cB"><circle cx="60" cy="68" r="30"/></clipPath></defs><circle cx="44" cy="40" r="30" fill="#E5322D"/><circle cx="76" cy="40" r="30" fill="#FFE01A"/><circle cx="60" cy="68" r="30" fill="#2A6FDB"/><circle cx="76" cy="40" r="30" fill="#FF8C1A" clip-path="url(#cR)"/><circle cx="60" cy="68" r="30" fill="#2EB84B" clip-path="url(#cY)"/><circle cx="44" cy="40" r="30" fill="#8E3FC6" clip-path="url(#cB)"/><g clip-path="url(#cR)"><g clip-path="url(#cY)"><circle cx="60" cy="68" r="30" fill="#8B5A3C"/></g></g></svg></span></span>'
 };
 const TILES=[
@@ -227,6 +273,7 @@ const TILES=[
   ['spell','Spelling','spell','--c:var(--teal);--shade:var(--teal-d);color:#fff','g_spelling'],
   ['explore','Explore','explore','--c:var(--navy);--shade:var(--navy-d);color:#fff','g_explore']
 ];
+if(FEATURES.split(',').indexOf('fr')>=0)TILES.push(['french','Français','french','--c:var(--sea);--shade:var(--navy-d);color:#fff','fr_bonjour']);
 /* menu rows that modules add: {a,attrs,art,artc,title,sub,col,locked(),lockmsg} */
 const MENUS={numbers:[]};
 function rowHTML(m){
@@ -241,7 +288,7 @@ function menuScreen(title,rows,o){
 R.home=()=>{
   app.innerHTML='<div class="wrap"><header class="hhead">'+nameBlocks('sm')+'<p>What shall we play?</p></header><div class="tiles">'+
     TILES.map(t=>'<button class="btn tile" data-a="go" data-to="'+t[0]+'" data-say="'+t[4]+'" style="'+t[3]+'">'+ART[t[2]]+'<span class="lbl">'+t[1]+'</span></button>').join('')+
-    '</div><div class="gurow"><button class="gu" data-hold="1"><span class="gufill"></span><span class="gutxt">Grown-ups: press and hold</span></button></div></div>';
+    '</div><div class="gurow">'+(PROFILES.length?'<button class="btn pill alt swp" data-a="switchp">Change player</button>':'')+'<button class="gu" data-hold="1"><span class="gufill"></span><span class="gutxt">Grown-ups: press and hold</span></button></div></div>';
 };
 A.go=t=>{if(t.classList.contains('locked')){wob(t);SFX.oops();say(['f_locked']);return;}go(t.dataset.to);if(t.dataset.say)say([t.dataset.say]);};
 
@@ -328,23 +375,19 @@ A.ans=t=>{
   if(N.locked)return;
   const v=+t.dataset.v;
   if(v===N.ans){N.locked=true;onCorrect(t);}
-  else{
-    N.wrong++;t.disabled=true;wob(t);SFX.oops();
-    if(N.wrong>=2)helpCount();else say(['f_tryagain']);
-  }
+  else onWrong(t);
 };
-async function helpCount(){
-  const run=S.run,qid=N.qid;N.locked=true;N.helping=true;N.helped=true;
-  await say(['q_letscount']);
+const ansLines=()=>N.type==='count'?['n_'+N.ans]:N.type==='add'?['n_'+N.a,'q_plus','n_'+N.b,'q_makes','n_'+N.ans]:['n_'+N.a,'q_takeaway','n_'+N.b,'q_leaves','n_'+N.ans];
+/* wrong: show and say the right answer, then give a new example (no star) */
+async function onWrong(t){
+  const run=S.run,qid=N.qid;N.locked=true;
+  t.classList.add('wrong');wob(t);SFX.oops();
+  const r=$$('#q .ans').find(b=>+b.dataset.v===N.ans);if(r)r.classList.add('show');
+  const qm=$('#qm');if(qm){qm.textContent=N.ans;qm.classList.add('pop');}
+  await say(ansLines());
   if(S.run!==run||N.qid!==qid)return;
-  const items=$$('#q .obj').filter(e=>!e.classList.contains('tk'));
-  items.forEach(e=>e.classList.remove('counted'));N.counted=0;
-  for(const e of items){
-    if(S.run!==run||N.qid!==qid)return;
-    N.counted++;e.classList.add('counted');e.dataset.n=N.counted;SFX.pop();
-    await say(['n_'+N.counted]);await wait(220);
-  }
-  N.helping=false;N.locked=false;
+  await wait(900);if(S.run!==run||N.qid!==qid)return;
+  nextQ();
 }
 async function onCorrect(t){
   const run=S.run,qid=N.qid;
@@ -674,8 +717,12 @@ A.fopt=async t=>{
       go('done',{title:'You found 5 sounds!',btns:[['Play again','go',{to:'first'}],['Home','go',{to:'home'}]],say:['f_done']});
     }
   }else{
-    F.wrong++;t.disabled=true;wob(t);SFX.oops();say(['f_tryagain']);
-    if(F.wrong>=2){const r=$$('#q .ans').find(b=>b.dataset.l===F.first);if(r)r.classList.add('hint');}
+    F.locked=true;t.classList.add('wrong');wob(t);SFX.oops();
+    const r=$$('#q .ans').find(b=>b.dataset.l===F.first);if(r)r.classList.add('show');
+    await say(['ls_'+F.first,'w_'+F.word]);
+    if(S.run!==run||F.qid!==qid)return;
+    await wait(900);if(S.run!==run||F.qid!==qid)return;
+    nextF();
   }
 };
 A.nextf=()=>nextF();
@@ -698,7 +745,7 @@ function voiceStatus(){
 function openGrown(){
   const en=enVoices();
   sheet('<div class="gp"><button class="btn xbtn" data-a="close" aria-label="Close">'+I.close+'</button><h2>For grown-ups</h2>'+
-   '<label>Child\'s name<input id="gname" type="text" maxlength="20" value="'+esc(P.name)+'"></label>'+
+   (PROFILES.length?'<p class="small">Player: <b>'+esc(P.name)+'</b>. Each child has their own progress. Use "Change player" on the home screen to switch.</p>':'<label>Child\'s name<input id="gname" type="text" maxlength="20" value="'+esc(P.name)+'"></label>')+
    (en.length?'<label>Backup voice (for lines with no recorded clip)<select id="gvoice">'+en.map(v=>'<option value="'+esc(v.name)+'"'+(voiceObj&&v.name===voiceObj.name?' selected':'')+'>'+esc(v.name)+' ('+esc(v.lang)+')</option>').join('')+'</select></label>':'')+
    '<div class="grow"><button class="btn sbtn" data-a="gtest">Hear the voice</button></div>'+
    '<label class="chk"><input id="gvox" type="checkbox"'+(P.vox?' checked':'')+'> Voice on</label>'+
@@ -709,8 +756,8 @@ function openGrown(){
    '<div class="grow"><button class="btn sbtn" data-a="gclear">Remove added clips</button></div>'+
    '<h3>Extra content</h3><p class="small" id="gpk">'+(PACKS.length?PACKS.map(p=>esc(p.title||p.pack)).join(', ')+' added.':'No extra packs added yet.')+'</p>'+
    '<label>Add a content pack (.json file)<input id="gpackfile" type="file" accept=".json,application/json"></label>'+
-   '<div class="grow">'+(PACKS.length?'<button class="btn sbtn" data-a="gpkclear">Remove added packs</button>':'')+'<button class="btn sbtn warn" id="greset" data-a="greset">Reset progress</button></div>'+
-   '<p class="small">Charlie\'s Playroom version '+esc(APP_VERSION)+'</p></div>');
+   '<div class="grow">'+(PACKS.length?'<button class="btn sbtn" data-a="gpkclear">Remove added packs</button>':'')+'<button class="btn sbtn warn" id="greset" data-a="greset">Reset '+(PROFILES.length?esc(P.name)+'\'s ':'')+'progress</button></div>'+
+   '<p class="small">'+esc(APP_TITLE)+' version '+esc(APP_VERSION)+'</p></div>');
 }
 document.addEventListener('change',async e=>{
   const t=e.target;
@@ -754,7 +801,7 @@ A.gclear=async()=>{
 A.greset=t=>{
   if(t.dataset.arm!=='1'){t.dataset.arm='1';t.textContent='Tap again to reset';setTimeout(()=>{if(t){t.dataset.arm='';t.textContent='Reset progress';}},4000);return;}
   const keep={name:P.name,voice:P.voice,sfx:P.sfx,vox:P.vox};
-  P=Object.assign(clone(DEFAULTS),keep);save();go('splash');
+  P=Object.assign(clone(DEFAULTS),keep);save();go(PROFILES.length?'home':'splash');
 };
 
 /* ---------- voice pack storage ---------- */
@@ -814,6 +861,7 @@ const api={$:$,$$:$$,app:app,layer:layer,wait:wait,rand:rand,pick:pick,shuffle:s
   LINES:LINES,CLIPS:CLIPS,VOWELS:VOWELS,REDUCED:REDUCED,menus:MENUS,rowHTML:rowHTML,menuScreen:menuScreen,replay:{},
   get P(){return P;},level2Done:()=>!!P.done[2]};
 window.__api=api;
+document.title=APP_TITLE;
 (window.PLAYROOM_MODS||[]).forEach(f=>f(api));
 R.splash();
 })();

@@ -2,8 +2,14 @@
    To add things, edit the lists below (or load a content pack from the grown-ups panel).
    Every word or phrase listed here automatically gets a voice line; if no recorded clip
    exists for it yet, the tablet's built-in voice says it instead. */
-const APP_VERSION = '2.1.1';
-const NAME_DEFAULT='Charlie';
+const APP_VERSION = '2.3.2';
+/* The child this copy of the app is for. build.sh makes one app per line of variants.txt and swaps this name in. */
+const NAME_DEFAULT="Charlie";
+/* Several children sharing one app: names joined with + (e.g. 'Aaryan+Ayah'). Each gets their own profile and progress. */
+const PROFILES=NAME_DEFAULT.indexOf('+')>=0?NAME_DEFAULT.split('+').map(s=>s.trim()).filter(Boolean):[];
+/* Extra sections for this copy, set by build.sh from variants.txt (e.g. 'fr' adds the French section). */
+const FEATURES="fr";
+const APP_TITLE=(PROFILES.length?PROFILES.join(' & '):NAME_DEFAULT)+"'s Playroom";
 const NUMW=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty','twenty-one','twenty-two','twenty-three','twenty-four','twenty-five','twenty-six','twenty-seven','twenty-eight','twenty-nine','thirty'];
 const TENSW=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
 const numWord=n=>n<=30?NUMW[n]:n===100?'one hundred':TENSW[Math.floor(n/10)]+(n%10?'-'+NUMW[n%10]:'');
@@ -104,7 +110,7 @@ const CVC=[['cat','🐱'],['dog','🐶'],['sun','☀️'],['pig','🐷'],['hat',
  ['jam','🍓'],['net','🥅'],['zip','🤐'],['mop','🧹'],['nut','🥜'],['pan','🍳'],['pot','🍲'],['bat','🦇'],['rat','🐀'],
  ['bag','👜'],['bin','🗑️'],['box','📦'],['cap','🧢'],['jet','✈️'],['leg','🦵'],['map','🗺️'],['pen','🖊️'],['pin','📌'],['mug','☕'],['bug','🐛']];
 const PHRASES={
- g_hi:'Hi',name_charlie:'Charlie',g_play:'What shall we play?',
+ g_hi:'Hi',name_charlie:'Charlie',name_liam:'Liam',name_ll:'Leo and Luca',name_aaryan:'Aaryan',name_ayah:'Ayah',g_who:'Who is playing?',g_play:'What shall we play?',
  g_numbers:'Numbers!',g_letters:'Tap a letter!',g_words:'Tap a word!',g_sounds:'Sounds!',
  q_howmany:'How many?',q_whatis:'What is',q_plus:'plus',q_takeaway:'take away',q_makes:'makes',q_leaves:'leaves',
  q_letscount:"Let's count together!",q_startsound:'What sound does it start with?',
@@ -339,5 +345,7 @@ function buildLines(){
  SEASONS.forEach(s=>{add('sea_'+s.id,s.id);add('seaf_'+s.id,s.fact);});
  OPPOSITES.forEach(p=>p.forEach(w=>add('op_'+w,w)));
  KNOW.forEach((k,i)=>add('k_'+(i+1),k[0]));
+ /* 2.3.0: the French section (content-fr.js) */
+ if(typeof frLines==='function')frLines(L);
  return L;
 }

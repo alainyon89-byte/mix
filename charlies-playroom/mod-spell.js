@@ -10,10 +10,11 @@ const ABC='abcdefghijklmnopqrstuvwxyz';
 const list=k=>{const P=api.P;if(!Array.isArray(P[k]))P[k]=[];return P[k];};
 
 const nSpelled=()=>{const n=list('spelled').length;return n+(n===1?' word':' words')+' spelled';};
+const nameLetters=()=>Array.from(api.P.name).filter(c=>/[a-z]/i.test(c));
 /* ---------- word builder ---------- */
 let W=null;
 function setWord(){
-  if(W.name){const nm=Array.from(api.P.name).filter(c=>c.trim());W.word=nm.join('');W.letters=nm;W.emo='';}
+  if(W.name){const nm=nameLetters();W.word=nm.join('');W.letters=nm;W.emo='';}
   else{let w;do{w=pick(POOLS[W.lv]);}while(w===W.word&&POOLS[W.lv].length>1);W.word=w;W.letters=Array.from(w);W.emo=PIC[w];}
   W.at=0;W.done=false;
   const used=W.word.toLowerCase(),extra=shuffle(Array.from(ABC).filter(c=>used.indexOf(c)<0)).slice(0,2);
@@ -120,9 +121,9 @@ R.spell=()=>{
     {a:'build',attrs:{lv:3},art:blks('cat'),title:'3 letter words',sub:'Tap the letters to build the word',col:'teal'},
     {a:'build',attrs:{lv:4},art:blks('frog'),artc:'sm4',title:'4 letter words',sub:nSpelled()+' so far',col:'sea'},
     {a:'build',attrs:{lv:5},art:blks('tiger'),artc:'sm',title:'Long words',sub:'5 letters and more',col:'grape'},
-    {a:'build',attrs:{name:1},art:'✏️',artc:'emo',title:'My name',sub:'Spell '+esc(api.P.name),col:'rose'},
+    nameLetters().length<3?null:{a:'build',attrs:{name:1},art:'✏️',artc:'emo',title:'My name',sub:'Spell '+esc(api.P.name),col:'rose'},
     {a:'trace',attrs:{set:'l'},art:blks('a'),title:'Trace letters',sub:tr.filter(x=>x.charAt(0)==='l').length+' traced',col:'tang'},
     {a:'trace',attrs:{set:'n'},art:blks('3'),title:'Trace numbers',sub:tr.filter(x=>x.charAt(0)==='n').length+' of 10 traced',col:'leaf'}
-  ]);
+  ].filter(Boolean));
 };
 });
