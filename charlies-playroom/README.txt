@@ -1,4 +1,4 @@
-CHARLIE'S PLAYROOM - iPhone / iPad web app (version 2.3.2, with the French section)
+CHARLIE'S PLAYROOM - iPhone / iPad web app (version 2.3.3, with the French section)
 
 Open https://alainyon89-byte.github.io/mix/charlies-playroom/ in Safari, tap Share, then
 "Add to Home Screen". Open it once while online so it saves everything; after that it works offline.

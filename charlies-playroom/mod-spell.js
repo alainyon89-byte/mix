@@ -75,6 +75,18 @@ R.trace=p=>{
   setupTrace();
   say(T.first?['q_trace',gKey()]:[gKey()]);T.first=false;
 };
+// The zone around the glyph where ink is fine: the glyph grown by NEAR px each way (pen is 34 px wide).
+const NEAR=26;
+function near(mask){
+  const a=new Uint8Array(SZ*SZ),b=new Uint8Array(SZ*SZ);
+  for(let y=0;y<SZ;y++){let last=-1e9;const r=y*SZ;
+    for(let x=0;x<SZ;x++){if(mask[r+x])last=x;if(x-last<=NEAR)a[r+x]=1;}
+    last=1e9;for(let x=SZ-1;x>=0;x--){if(mask[r+x])last=x;if(last-x<=NEAR)a[r+x]=1;}}
+  for(let x=0;x<SZ;x++){let last=-1e9;
+    for(let y=0;y<SZ;y++){if(a[y*SZ+x])last=y;if(y-last<=NEAR)b[y*SZ+x]=1;}
+    last=1e9;for(let y=SZ-1;y>=0;y--){if(a[y*SZ+x])last=y;if(last-y<=NEAR)b[y*SZ+x]=1;}}
+  return b;
+}
 function setupTrace(){
   const g=$('#trg'),p=$('#trp'),gc=g.getContext('2d'),pc=p.getContext('2d'),ch=glyph();
   const draw=()=>{
@@ -84,6 +96,7 @@ function setupTrace(){
     gc.fillStyle='#000';gc.fillText(ch,(SZ-w)/2+m.actualBoundingBoxLeft,(SZ-h)/2+m.actualBoundingBoxAscent);
     const d=gc.getImageData(0,0,SZ,SZ).data;T.mask=new Uint8Array(SZ*SZ);T.total=0;
     for(let i=0;i<SZ*SZ;i++)if(d[i*4+3]>120){T.mask[i]=1;T.total++;}
+    T.near=near(T.mask);
     gc.clearRect(0,0,SZ,SZ);gc.fillStyle='#B4D0EA';gc.fillText(ch,(SZ-w)/2+m.actualBoundingBoxLeft,(SZ-h)/2+m.actualBoundingBoxAscent);
   };
   draw();
@@ -96,9 +109,15 @@ function setupTrace(){
   p.onpointerup=p.onpointercancel=()=>{if(!down)return;down=false;check();};
   function check(){
     if(T.ok||!T.total)return;
-    const d=pc.getImageData(0,0,SZ,SZ).data;let hit=0;
-    for(let i=0;i<SZ*SZ;i++)if(T.mask[i]&&d[i*4+3]>60)hit++;
-    T.cover=hit/T.total;
+    const d=pc.getImageData(0,0,SZ,SZ).data;let hit=0,ink=0,out=0;
+    for(let i=0;i<SZ*SZ;i++)if(d[i*4+3]>60){ink++;if(T.mask[i])hit++;if(!T.near[i])out++;}
+    T.cover=hit/T.total;T.out=ink?out/ink:0;
+    // Scribbling all over the box: much of the ink is well away from the glyph. Wobble, say try again, wipe.
+    if(out>1500&&T.out>0.3){
+      $('#trbox').classList.remove('ok');wob($('#trbox'));SFX.oops();say(['f_tryagain']);
+      setTimeout(()=>{if($('#trp')===p&&!T.ok)pc.clearRect(0,0,SZ,SZ);},450);
+      return;
+    }
     if(T.cover>=0.5){
       T.ok=true;const L=list('traced');if(L.indexOf(gid())<0){L.push(gid());save();}
       $('#trbox').classList.add('ok');const dot=$$('.tr .bdots i')[T.i];if(dot)dot.classList.add('on');

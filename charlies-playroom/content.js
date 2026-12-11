@@ -2,7 +2,7 @@
    To add things, edit the lists below (or load a content pack from the grown-ups panel).
    Every word or phrase listed here automatically gets a voice line; if no recorded clip
    exists for it yet, the tablet's built-in voice says it instead. */
-const APP_VERSION = '2.3.2';
+const APP_VERSION = '2.3.3';
 /* The child this copy of the app is for. build.sh makes one app per line of variants.txt and swaps this name in. */
 const NAME_DEFAULT="Charlie";
 /* Several children sharing one app: names joined with + (e.g. 'Aaryan+Ayah'). Each gets their own profile and progress. */
